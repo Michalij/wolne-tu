@@ -16,6 +16,18 @@ const koleo = createKoleo({
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text, className: className ?? '' });
 const say = (id, text) => { $(id).textContent = text; };
+/** Własny pop-up zamiast systemowego. Zwraca true tylko po przycisku potwierdzenia. */
+function ask(title, text, ok, no = 'Anuluj') {
+  const popup = $('popup');
+  if (popup.open) return Promise.resolve(false);
+  say('popup-title', title);
+  say('popup-text', text);
+  say('popup-ok', ok);
+  say('popup-no', no);
+  popup.returnValue = '';
+  popup.showModal();
+  return new Promise((resolve) => popup.addEventListener('close', () => resolve(popup.returnValue === 'ok'), { once: true }));
+}
 const explain = (error) => error.status ? error.message
   : `Brak połączenia z Koleo. ${error.message}`;
 
@@ -369,11 +381,13 @@ function reserveBlock(leg, stops, run, n, route) {
       const where = `wagon ${run.seats[0].carriage}, miejsca: ${run.seats.map((s) => s.seat).join(', ')}${run.seats[0].first ? ' (1 klasa)' : ''}`;
       const earlier = reservationsFor(localStorage, trainKey(leg)).map((r) => `UWAGA, masz już: ${r.text}`);
       const question = [
-        'Zarezerwować w Koleo?', route, where, ...earlier,
+        route, where, ...earlier,
         `Pasażerowie: ${ready.passengers.join(', ')}`,
         `Cena: ${ready.price.toFixed(2).replace('.', ',')} zł`,
       ].join('\n');
-      if (!confirm(question)) { message.replaceChildren(); return; }
+      const agreed = await ask('Zarezerwować w Koleo?', question, 'Zarezerwuj');
+      // Czekanie na odpowiedź: ekran mógł się w tym czasie zmienić.
+      if (!agreed || mine !== attempt) { message.replaceChildren(); return; }
       message.replaceChildren(el('p', 'Rezerwuję…', 'note'));
       entry = rememberReservation(localStorage, trainKey(leg), `${route}, ${where}`);
       sent = true;
@@ -454,8 +468,8 @@ function showSaved(plan) {
   $('plan-save').hidden = true;
   $('plan-delete').hidden = false;
   say('plan-status', `Zapisane ${plan.at}. Miejsca mogły się od tego czasu sprzedać.`);
-  $('plan-delete').onclick = () => {
-    if (!confirm('Usunąć zapisany plan?')) return;
+  $('plan-delete').onclick = async () => {
+    if (!await ask('Usunąć zapisany plan?', `${plan.head[0]}\n${plan.head[1]}`, 'Usuń plan')) return;
     cancelReminders(notifier, plan.notes).catch(() => {});
     deletePlan(localStorage, plan.id);
     history.back();
@@ -562,6 +576,7 @@ document.addEventListener('visibilitychange', () => {
 
 // Ekrany to #login i #plan, więc systemowe „wstecz” wraca samo (wtyczka @capacitor/app).
 function route() {
+  if ($('popup').open) $('popup').close(''); // „wstecz” to rezygnacja
   const login = location.hash === '#login' && !koleo.loggedIn;
   const plan = location.hash === '#plan' && koleo.loggedIn && Boolean(chosen);
   const stored = location.hash.startsWith('#saved=')
@@ -597,7 +612,7 @@ async function checkAccount() {
 
 $('account').onclick = async () => {
   if (!koleo.loggedIn) { location.hash = 'login'; return; }
-  if (!confirm('Wylogować z Koleo?')) return;
+  if (!await ask('Wylogować z Koleo?', 'Żeby znów sprawdzać miejsca, trzeba będzie zalogować się od nowa.', 'Wyloguj')) return;
   const done = koleo.logout();
   syncWatch({ logout: true }).catch(() => {});
   showAccount();
@@ -629,7 +644,11 @@ async function checkUpdate() {
   const release = await res.json();
   if (newer(release.tag_name, VERSION)) {
     $('update-link').href = release.html_url;
-    $('update').hidden = false;
+    $('update').hidden = false; // link zostaje, gdy ktoś wybierze „Później”
+    const version = release.tag_name.slice(1);
+    if (await ask('Jest nowa wersja', `Wolne tu? ${version} czeka na GitHubie. Masz ${VERSION}.`, 'Pobierz', 'Później')) {
+      $('update-link').click();
+    }
   }
 }
 

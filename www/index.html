@@ -94,6 +94,12 @@
     #plan-save, #plan-delete, #plan-back, #plan-retry { margin-bottom: 10px; }
     a.cta { display: grid; place-items: center; box-sizing: border-box; height: 48px; padding: 0; margin-bottom: 10px; border: 2px solid var(--ink); text-decoration: none; }
     #plan-reservations:not(:empty) { margin-bottom: 16px; }
+    dialog { box-sizing: border-box; width: calc(100% - 40px); max-width: 350px; padding: 0; border: 2px solid var(--ink); border-radius: 0; background: var(--bg); color: var(--ink); }
+    dialog::backdrop { background: rgb(16 18 20 / .7); }
+    #popup-title { margin: 0; padding: 16px 18px; background: var(--head); color: var(--head-ink); font: 700 28px/1.1 'Barlow Condensed', sans-serif; }
+    #popup-text { margin: 0; padding: 16px 18px; white-space: pre-line; }
+    dialog button { display: block; width: calc(100% - 36px); margin: 0 18px 10px; }
+    dialog button:last-child { margin-bottom: 18px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -173,6 +179,14 @@
       <button id="back" type="button" class="outline">Wróć</button>
     </main>
   </div>
+  <dialog id="popup" aria-labelledby="popup-title">
+    <form method="dialog">
+      <h2 id="popup-title"></h2>
+      <p id="popup-text"></p>
+      <button id="popup-ok" value="ok"></button>
+      <button id="popup-no" value="" class="outline"></button>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>
