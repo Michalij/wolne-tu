@@ -72,6 +72,13 @@ test('odcinki, z których pociąg odjechał, są pomijane', async () => {
   await assert.rejects(buildPlan(fakeKoleo({}, calls), leg, { people: 1, now: Date.parse('2031-01-01') }), /odjechał/);
 });
 
+test('ręcznie wybrana stacja działa po rozkładowym odjeździe, ostatnia nie', async () => {
+  const now = Date.parse('2031-01-01');
+  const plan = await buildPlan(fakeKoleo({ '2-3:5': ['1/1'] }, []), leg, { people: 1, startId: 2, now });
+  assert.equal(plan.stops[0].station_id, 2);
+  await assert.rejects(buildPlan(fakeKoleo({}, []), leg, { people: 1, startId: 3, now }), /odjechał/);
+});
+
 test('pusta mapa to błąd, nie „brak miejsc”', async () => {
   const empty = { section: async () => ({}), seatMap: async () => ({ special_compartment_types: [], seats: [] }) };
   await assert.rejects(buildPlan(empty, leg, { people: 1, now: 0 }), /mapy miejsc/);

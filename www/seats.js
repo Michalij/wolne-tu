@@ -118,11 +118,14 @@ export const minuteEarlier = (iso) => new Date(Date.parse(`${iso.slice(0, 19)}Z`
 /** Ile odcinków naraz (jak w kolej-mcp), żeby nie zasypać Koleo. */
 const PARALLEL = 4;
 
-/** `onProgress` może rzucić, żeby przerwać. */
-export async function buildPlan(koleo, leg, { people, firstClass, now = Date.now(), onProgress = () => {} }) {
+/** `onProgress` może rzucić, żeby przerwać. `startId`: stacja wybrana ręcznie, gdy pociąg jest opóźniony. */
+export async function buildPlan(koleo, leg, { people, firstClass, startId, now = Date.now(), onProgress = () => {} }) {
   const all = boardableStops(leg.stops_in_leg);
-  const stops = all.slice(Math.max(0, all.findIndex((s) => Date.parse(s.departure) > now)));
-  if (stops.length < 2 || !(Date.parse(stops[0].departure) > now)) throw new Error('Ten pociąg już odjechał.');
+  const chosen = all.findIndex((s) => s.station_id === startId);
+  const stops = all.slice(chosen >= 0 ? chosen : Math.max(0, all.findIndex((s) => Date.parse(s.departure) > now)));
+  if (stops.length < 2 || (chosen < 0 && !(Date.parse(stops[0].departure) > now))) {
+    throw new Error('Ten pociąg już odjechał.');
+  }
 
   let rawSeats = 0;
   const load = async (from, to) => {

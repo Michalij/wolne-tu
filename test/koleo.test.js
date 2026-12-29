@@ -70,3 +70,19 @@ test('haki: nowszy token z tła zamiast odświeżania, odświeżenie zgłaszane 
   await make(async () => { throw new Error('brak tła'); }).user();
   assert.deepEqual([posts, announced], [1, 1]);
 });
+
+test('w trasie: kolejne strony, tylko jadące, limit stron', async () => {
+  const at = (h) => `2030-01-01T${h}:00:00+01:00`;
+  const train = (uuid, dep, arr) => ({ uuid, departure: at(dep), arrival: at(arr) });
+  const pages = [[train('stary', '05', '07'), train('jedzie', '09', '13')], [train('jedzie2', '10', '14'), train('przyszły', '13', '15')]];
+  let calls = 0;
+  const koleo = createKoleo({ store: memory(), fetch: async () => reply(200, []) });
+  koleo.search = async () => pages[calls++] ?? [];
+  const found = await koleo.underway(1, 2, '2030-01-01T00:00:00', Date.parse(at('12')));
+  assert.deepEqual(found.map((c) => c.uuid), ['jedzie', 'jedzie2']);
+  assert.equal(calls, 2);
+  calls = 0;
+  koleo.search = async () => { calls++; return [train('x', '05', '13')]; };
+  assert.equal((await koleo.underway(1, 2, '2030-01-01T00:00:00', Date.parse(at('12')))).length, 1);
+  assert.equal(calls, 6);
+});

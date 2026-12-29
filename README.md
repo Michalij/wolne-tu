@@ -10,6 +10,7 @@ Projekt nieoficjalny, niezwiązany z Koleo ani PKP Intercity. Korzysta z nieudok
 - plan zapisany na drogę (działa bez zasięgu) z przypomnieniem przed przesiadką
 - obserwowanie pociągu i powiadomienie, gdy zwolni się miejsce
 - ulubione trasy
+- „Jestem już w pociągu”: pociągi w trasie i miejsca od następnej stacji (lub wybranej ręcznie)
 
 ## Instalacja
 Pobierz `wolne-tu.apk` z [najnowszego wydania](https://github.com/Michalij/wolne-tu/releases/latest) i otwórz na telefonie (Android poprosi o zgodę na instalację spoza sklepu).

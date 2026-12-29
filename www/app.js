@@ -4,7 +4,7 @@ import { newer } from './update.js';
 import { MAX_WATCHES } from './watch.js';
 import { savedPlans, savePlan, deletePlan, favourites, favouriteId, toggleFavourite } from './saved.js';
 import { reminders, scheduleReminders, cancelReminders } from './reminders.js';
-import { buildPlan, planPrices } from './seats.js';
+import { boardableStops, buildPlan, planPrices } from './seats.js';
 import { prepareReservation, summaryUrl, optionsUrl, rememberReservation, reservationsFor } from './reserve.js';
 
 // Funkcje zdefiniowane niżej; wołane dopiero po starcie.
@@ -63,8 +63,8 @@ function stationField(id) {
 const from = stationField('from');
 const to = stationField('to');
 
-const nowLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'short' })
-  .format(new Date()).replace(' ', 'T');
+const nowLocal = (at = Date.now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'short' })
+  .format(at).replace(' ', 'T');
 $('when').value = nowLocal();
 
 function listFavourites() {
@@ -99,13 +99,12 @@ $('favourite-toggle').onclick = () => {
 
 let next; // parametry dla „Później”
 
-async function search({ fromId, toId, after }, append) {
-  say('status', 'Szukam…');
-  $('go').disabled = true; // jedno wyszukiwanie naraz, inaczej pociągi się dublują
-  $('later').hidden = true;
-  if (!append) $('trains').replaceChildren();
-  try {
-    const found = await koleo.search(fromId, toId, after);
+function busy(on) {
+  $('go').disabled = on;
+  $('on-train').disabled = on;
+}
+
+async function listTrains(found) {
     const brands = await koleo.brandNames();
     $('trains').append(...found.map((c) => {
       const leg = c.legs.find((l) => l.train_id !== undefined);
@@ -121,6 +120,16 @@ async function search({ fromId, toId, after }, append) {
       item.append(button);
       return item;
     }));
+}
+
+async function search({ fromId, toId, after }, append) {
+  say('status', 'Szukam…');
+  busy(true); // jedno wyszukiwanie naraz, inaczej pociągi się dublują
+  $('later').hidden = true;
+  if (!append) $('trains').replaceChildren();
+  try {
+    const found = await koleo.search(fromId, toId, after);
+    await listTrains(found);
     say('status', found.length ? '' : 'Brak bezpośrednich pociągów PKP Intercity.');
     if (found.length) {
       const last = found.at(-1).departure;
@@ -132,10 +141,28 @@ async function search({ fromId, toId, after }, append) {
   } catch (error) {
     say('status', explain(error));
   } finally {
-    $('go').disabled = false;
+    busy(false);
     if (!append) $('status').scrollIntoView(); // dopiero teraz strona ma pełną wysokość
   }
 }
+
+$('on-train').onclick = async () => {
+  if (!from.station || !to.station) return say('status', 'Wybierz obie stacje z podpowiedzi.');
+  say('status', 'Szukam pociągów w trasie…');
+  busy(true);
+  $('later').hidden = true;
+  $('trains').replaceChildren();
+  try {
+    const found = await koleo.underway(from.station.id, to.station.id, `${nowLocal(Date.now() - 12 * 3600_000)}:00`);
+    await listTrains(found);
+    say('status', found.length ? 'Teraz w trasie. Wybierz swój pociąg.' : 'Żaden bezpośredni pociąg PKP Intercity nie jest teraz w trasie.');
+  } catch (error) {
+    say('status', explain(error));
+  } finally {
+    busy(false);
+    $('status').scrollIntoView();
+  }
+};
 
 $('search').onsubmit = async (event) => {
   event.preventDefault();
@@ -204,10 +231,25 @@ function timelineItem(time, station, nodes, className) {
   return item;
 }
 
+async function showStartChoice(leg, startId, mine) {
+  const stops = boardableStops(leg.stops_in_leg).slice(0, -1);
+  const names = await Promise.all(stops.map((s) => stationName(s.station_id)));
+  if (mine !== attempt) return;
+  $('start').replaceChildren(new Option('Następna wg rozkładu', ''),
+    ...stops.map((s, i) => new Option(`${s.departure.slice(11, 16)} ${names[i]}`, s.station_id)));
+  $('start').value = startId ?? '';
+  $('start-box').hidden = false;
+}
+$('start').onchange = () => {
+  chosen.startId = Number($('start').value) || undefined;
+  showPlan();
+};
+
 async function showPlan() {
   const mine = ++attempt;
-  const { leg, label } = chosen;
+  const { leg, label, startId } = chosen;
   const n = people();
+  $('start-box').hidden = true;
   $('plan-line').replaceChildren();
   showReservations(trainKey(leg));
   $('plan-retry').hidden = true;
@@ -235,7 +277,9 @@ async function showPlan() {
       $('plan-koleo').hidden = false;
     }
     $('plan-route').textContent = `${await stationName(leg.origin_station_id)} – ${await stationName(leg.destination_station_id)}`;
-    const { stops, runs } = await buildPlan(koleo, leg, { people: n, firstClass: $('first-class').checked, onProgress });
+    // Przed buildPlan: przy dużym opóźnieniu rzuca „odjechał” i wtedy ręczny wybór jest potrzebny.
+    if (Date.parse(leg.departure) <= Date.now()) await showStartChoice(leg, startId, mine);
+    const { stops, runs } = await buildPlan(koleo, leg, { people: n, firstClass: $('first-class').checked, startId, onProgress });
     const items = [];
     for (const [i, run] of runs.entries()) {
       // „Wolne do” tylko, gdy miejsce kończy się przed końcem trasy.
@@ -244,7 +288,8 @@ async function showPlan() {
       const to = await stationName(stops[run.end + 1].station_id);
       const nodes = runBlock(run, runs[i - 1], until);
       const route = `${from} – ${to}, ${stops[run.start].departure.slice(8, 10)}.${stops[run.start].departure.slice(5, 7)} o ${stops[run.start].departure.slice(11, 16)}`;
-      if (run.seats) nodes.push(reserveBlock(leg, stops, run, n, route));
+      // Po rozkładowym odjeździe nie rezerwujemy.
+      if (run.seats && Date.parse(stops[run.start].departure) > Date.now()) nodes.push(reserveBlock(leg, stops, run, n, route));
       items.push(timelineItem(stops[run.start].departure.slice(11, 16), from, nodes, i ? 'change' : ''));
     }
     const end = stops[runs.at(-1).end + 1];
@@ -254,7 +299,8 @@ async function showPlan() {
     if (mine !== attempt) return;
     upcoming = reminders(stops, runs, names);
     $('plan-line').replaceChildren(...items);
-    const skipped = stops[0].station_id === leg.origin_station_id ? '' : ' Pociąg już jedzie, plan od następnej stacji.';
+    const skipped = startId ? ` Plan od wybranej stacji: ${names[0]}.`
+      : stops[0].station_id === leg.origin_station_id ? '' : ' Pociąg już jedzie, plan od następnej stacji.';
     const checked = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit' }).format(new Date());
     say('plan-status', `Sprawdzone ${checked}.${skipped}`);
     showPrices(leg, stops, runs, mine);
@@ -396,6 +442,7 @@ $('plan-save').onclick = async () => {
 
 function showSaved(plan) {
   $('plan-watch').hidden = true;
+  $('start-box').hidden = true;
   say('plan-reminders', '');
   HEAD.forEach((id, i) => say(id, plan.head[i]));
   showReservations(plan.id);

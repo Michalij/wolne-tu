@@ -31,7 +31,8 @@
     header #go { background: #14171A; color: #FBFAF5; }
     @media (prefers-color-scheme: dark) { header #go { background: #F5C800; color: #14171A; } }
     button.outline { border: 2px solid currentColor; background: transparent; color: inherit; }
-    #account { margin-top: 10px; }
+    #account, #on-train { margin-top: 10px; }
+    select { display: block; box-sizing: border-box; width: 100%; height: 48px; margin-top: 4px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 0; background: var(--bg); color: var(--ink); font: 600 18px Barlow, sans-serif; }
     #account-status { margin: 8px 0 0; font-weight: 600; }
     #account-status:empty { display: none; }
     a { color: inherit; font-weight: 600; display: inline-block; padding: 12px 0; }
@@ -112,6 +113,7 @@
         </fieldset>
         <label class="check"><input id="first-class" type="checkbox"> Szukaj też w 1 klasie</label>
         <button id="go">Szukaj</button>
+        <button id="on-train" type="button" class="outline">Jestem już w pociągu</button>
       </form>
       <button id="account" type="button" class="outline"></button>
       <p id="account-status" role="status"></p>
@@ -145,6 +147,7 @@
       <p id="plan-date"></p>
     </header>
     <main>
+      <label id="start-box" hidden>Od stacji <select id="start"></select></label>
       <p id="plan-status" role="status"></p>
       <div id="plan-reservations"></div>
       <ol id="plan-line"></ol>

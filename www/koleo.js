@@ -149,6 +149,22 @@ export function createKoleo({ store, fetch: doFetch = (...a) => fetch(...a), onS
         json: { start_id: fromId, end_id: toId, departure_after: after, only_direct: true, allowed_brands: brandIds },
       });
     },
+    /**
+     * Pociągi będące teraz w trasie (z zapasem 2 h na opóźnienie). `after`: czas w Polsce, od którego szukać.
+     * shortcut: najwyżej 6 stron wyników; na bardzo gęstej trasie cofnąć `after` mniej.
+     */
+    async underway(fromId, toId, after, now = Date.now()) {
+      const found = new Map();
+      for (let page = 0; page < 6; page++) {
+        const list = await api.search(fromId, toId, after);
+        for (const c of list) found.set(c.uuid, c);
+        const last = list.at(-1)?.departure;
+        if (!last || Date.parse(last) > now) break;
+        // +1 minuta na samym czasie ściennym.
+        after = new Date(Date.parse(`${last.slice(0, 19)}Z`) + 60_000).toISOString().slice(0, 19);
+      }
+      return [...found.values()].filter((c) => Date.parse(c.departure) <= now && Date.parse(c.arrival) > now - 2 * 3600_000);
+    },
     /** Kategorie pociągów: id marki -> „IC”, „EIC”… */
     brandNames: async () => new Map((await loadBrands()).map((b) => [b.id, b.name])),
     /** Ten sam pociąg na krótszym odcinku, z numerem potrzebnym do mapy miejsc. */
