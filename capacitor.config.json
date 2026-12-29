@@ -1,0 +1,22 @@
+{
+  "appId": "pl.bart.wolnetu",
+  "appName": "Wolne tu?",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "BackgroundRunner": {
+      "label": "pl.bart.wolnetu.watch",
+      "src": "runners/watch.js",
+      "event": "check",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
+  },
+  "loggingBehavior": "none"
+}
